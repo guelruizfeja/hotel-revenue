@@ -177,6 +177,22 @@ export function ImportarExcel({ onClose, session, onImportado, onProduccionDirec
     try { localStorage.setItem("fr_ppto_manual_anio", String(anio)); } catch { /* sin storage */ }
   };
   const mostrarTablaPpto = pptoTablaTieneDatos || pptoManualAnio === pptoTablaAnio;
+  // Año seleccionado en la pestaña Histórico (persistido)
+  const [histAnio, setHistAnio] = useState(() => {
+    try { return parseInt(localStorage.getItem("fr_hist_anio")) || new Date().getFullYear(); } catch { return new Date().getFullYear(); }
+  });
+  const elegirHistAnio = (a) => {
+    setHistAnio(a);
+    try { localStorage.setItem("fr_hist_anio", String(a)); } catch { /* sin storage */ }
+  };
+  // Al entrar, si el año recordado no tiene producción, saltar al último año que sí tenga
+  const histAnioAjustado = useRef(false);
+  useEffect(() => {
+    if (histAnioAjustado.current || !produccion || produccion.length === 0) return;
+    histAnioAjustado.current = true;
+    const anios = produccion.map(r => parseInt(String(r.fecha).slice(0, 4))).filter(Boolean);
+    if (!anios.includes(histAnio)) elegirHistAnio(Math.max(...anios));
+  }, [produccion]); // eslint-disable-line
 
   // Comprobar si ya hay datos importados al montar
   useEffect(() => {
@@ -237,7 +253,10 @@ export function ImportarExcel({ onClose, session, onImportado, onProduccionDirec
   };
 
   // ── Import datos principales: producción + pickup (sin presupuesto) ──
-  const procesarPrincipal = async (file) => {
+  // opts.fusionar = true → solo sustituye las fechas que trae el archivo y conserva el resto
+  // (permite subir el archivo de un año nuevo que se solapa con el final del anterior).
+  const procesarPrincipal = async (file, opts = {}) => {
+    const fusionar = !!opts.fusionar;
     setLoadingMain(true); setErrorMain(""); setResultadoMain(null); setProgresoPctMain(0);
     try {
       validarArchivo(file);
@@ -365,15 +384,31 @@ export function ImportarExcel({ onClose, session, onImportado, onProduccionDirec
       const todosAnios  = [...new Set([...aniosImport, ...aniosPickup])];
 
       setProgresoMain(t("limpiando")); setProgresoPctMain(40);
-      await Promise.all([
-        ...aniosImport.map(anio =>
+      if (fusionar) {
+        // Solo se borra el rango de fechas que cubre el archivo; lo demás se conserva
+        const fechasProd = produccionRows.map(r => r.fecha).sort();
+        const fechasPu   = pickupRows.map(r => r.fecha_llegada).sort();
+        await Promise.all([
           supabase.from("produccion_diaria").delete()
             .eq("hotel_id", session.user.id)
-            .gte("fecha", `${anio}-01-01`).lte("fecha", `${anio}-12-31`)
-        ),
-        // Borrar TODOS los pickup (no solo por año) para eliminar mocks y entradas huérfanas
-        supabase.from("pickup_entries").delete().eq("hotel_id", session.user.id),
-      ]);
+            .gte("fecha", fechasProd[0]).lte("fecha", fechasProd[fechasProd.length - 1]),
+          ...(fechasPu.length > 0 ? [
+            supabase.from("pickup_entries").delete()
+              .eq("hotel_id", session.user.id)
+              .gte("fecha_llegada", fechasPu[0]).lte("fecha_llegada", fechasPu[fechasPu.length - 1]),
+          ] : []),
+        ]);
+      } else {
+        await Promise.all([
+          ...aniosImport.map(anio =>
+            supabase.from("produccion_diaria").delete()
+              .eq("hotel_id", session.user.id)
+              .gte("fecha", `${anio}-01-01`).lte("fecha", `${anio}-12-31`)
+          ),
+          // Borrar TODOS los pickup (no solo por año) para eliminar mocks y entradas huérfanas
+          supabase.from("pickup_entries").delete().eq("hotel_id", session.user.id),
+        ]);
+      }
 
       setProgresoMain(t("guardando")); setProgresoPctMain(55);
 
@@ -449,7 +484,13 @@ export function ImportarExcel({ onClose, session, onImportado, onProduccionDirec
           });
         }
         if (gruposRows.length > 0) {
-          await supabase.from("grupos_eventos").delete().eq("hotel_id", session.user.id);
+          if (fusionar) {
+            const fechasG = gruposRows.map(g => g.fecha_inicio).sort();
+            await supabase.from("grupos_eventos").delete().eq("hotel_id", session.user.id)
+              .gte("fecha_inicio", fechasG[0]).lte("fecha_inicio", fechasG[fechasG.length - 1]);
+          } else {
+            await supabase.from("grupos_eventos").delete().eq("hotel_id", session.user.id);
+          }
           const LOTE_G = 200;
           for (let i = 0; i < gruposRows.length; i += LOTE_G) {
             const { error } = await supabase.from("grupos_eventos").insert(gruposRows.slice(i, i + LOTE_G));
@@ -1255,6 +1296,107 @@ export function ImportarExcel({ onClose, session, onImportado, onProduccionDirec
                 </div>
               )}
 
+              {/* Resumen por años */}
+              {importStatusHistorico && modoHistorico === "status" && !confirmEliminarHistorico && (() => {
+                const anioAct = new Date().getFullYear();
+                const aniosDatos = [...new Set((produccion || []).map(r => parseInt(String(r.fecha).slice(0, 4))).filter(Boolean))];
+                const anios = [...new Set([...aniosDatos, anioAct, anioAct + 1])].sort((a, b) => a - b);
+                const mesesHist = Array.from({ length: 12 }, (_, i) => {
+                  const pref = `${histAnio}-${String(i + 1).padStart(2, "0")}`;
+                  const dias = (produccion || []).filter(r => String(r.fecha).startsWith(pref));
+                  if (dias.length === 0) return null;
+                  const habOcu = dias.reduce((a, r) => a + (r.hab_ocupadas || 0), 0);
+                  const habDis = dias.reduce((a, r) => a + (r.hab_disponibles || (hotelHab || 0)), 0);
+                  const revH   = dias.reduce((a, r) => a + (r.revenue_hab || 0), 0);
+                  const revT   = dias.reduce((a, r) => a + (r.revenue_total || 0), 0);
+                  return {
+                    dias: dias.length,
+                    occ:    habDis > 0 ? habOcu / habDis * 100 : null,
+                    adr:    habOcu > 0 ? revH / habOcu : null,
+                    revpar: habDis > 0 ? revH / habDis : null,
+                    revT,
+                  };
+                });
+                const hayDatos = mesesHist.some(Boolean);
+                const fmt = (v, dec = 0) => v == null ? "—" : v.toLocaleString("es-ES", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+                const th = { textAlign:"center", padding:"8px 10px", fontSize:10, fontWeight:700, color:H.textMid, textTransform:"uppercase", letterSpacing:"0.8px", whiteSpace:"nowrap" };
+                const td = { padding:"7px 10px", fontSize:12, color:H.text, textAlign:"center", fontVariantNumeric:"tabular-nums" };
+                const zonaCarga = (
+                  <UploadZone
+                    id="excel-input-hist"
+                    loading={loadingMain} resultado={resultadoMain ? true : null} error={errorMain}
+                    progreso={progresoMain} progresoPct={progresoPctMain}
+                    onFile={(file) => procesarPrincipal(file, { fusionar: true })}
+                    okContent={<>
+                      <p style={{ color:H.green, fontSize:12 }}>✓ {resultadoMain?.produccion} {t("dias_produccion")}</p>
+                      {resultadoMain?.pickup > 0 && <p style={{ color:H.green, fontSize:12, marginTop:3 }}>{resultadoMain?.pickup} {t("reservas_pickup")}</p>}
+                    </>}
+                  />
+                );
+                return (
+                  <div style={{ marginBottom:16 }}>
+                    <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:16, flexWrap:"wrap" }}>
+                      <span style={{ fontSize:10, fontWeight:700, color:H.textMid, textTransform:"uppercase", letterSpacing:"0.8px" }}>Año</span>
+                      <div style={{ display:"flex", gap:4, flexWrap:"wrap" }}>
+                        {anios.map(a => (
+                          <button key={a} onClick={() => elegirHistAnio(a)}
+                            style={{ padding:"4px 14px", borderRadius:6, border:`1.5px solid ${a===histAnio ? H.blue : H.border}`, background: a===histAnio ? "#EEF4FF" : "none", color: a===histAnio ? H.blue : H.textMid, fontWeight: a===histAnio ? 700 : 400, fontSize:12, cursor:"pointer", fontFamily:"'Plus Jakarta Sans',sans-serif" }}>
+                            {a}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    {!hayDatos ? (
+                      <div style={{ background:"#F5F7FA", border:`1px solid ${H.border}`, borderRadius:10, padding:"24px 20px" }}>
+                        <div style={{ textAlign:"center", marginBottom:16 }}>
+                          <p style={{ margin:"0 0 4px", fontSize:14, fontWeight:700, color:H.text }}>Histórico no disponible</p>
+                          <p style={{ margin:0, fontSize:12, color:H.textMid }}>No hay datos de producción para {histAnio}. Sube el Excel FastRevenue de {histAnio}; si incluye fechas de {histAnio - 1}, se actualizan y el resto del histórico se conserva.</p>
+                        </div>
+                        {zonaCarga}
+                      </div>
+                    ) : (
+                      <div style={{ overflowX:"auto", borderRadius:10, border:`1px solid ${H.border}` }}>
+                        <table style={{ width:"100%", borderCollapse:"collapse", fontSize:12 }}>
+                          <thead>
+                            <tr style={{ background:"#F5F7FA", borderBottom:`1px solid ${H.border}` }}>
+                              <th style={{ ...th, width:110 }}>Mes</th>
+                              <th style={th}>Días</th>
+                              <th style={th}>OCC %</th>
+                              <th style={th}>ADR €</th>
+                              <th style={th}>RevPAR €</th>
+                              <th style={th}>Revenue Total €</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {MESES_FULL.map((mes, i) => {
+                              const m = mesesHist[i];
+                              return (
+                                <tr key={i} style={{ borderBottom: i < 11 ? `1px solid ${H.border}` : "none", background: i % 2 === 0 ? H.card : "#FAFBFC", color: m ? H.text : H.textMid }}>
+                                  <td style={{ ...td, fontWeight:600 }}>{mes}</td>
+                                  <td style={{ ...td, color: m ? H.text : H.textMid }}>{m ? m.dias : "—"}</td>
+                                  <td style={{ ...td, color: m ? H.text : H.textMid }}>{m ? fmt(m.occ, 1) : "—"}</td>
+                                  <td style={{ ...td, color: m ? H.text : H.textMid }}>{m ? fmt(m.adr, 2) : "—"}</td>
+                                  <td style={{ ...td, color: m ? H.text : H.textMid }}>{m ? fmt(m.revpar, 2) : "—"}</td>
+                                  <td style={{ ...td, color: m ? H.text : H.textMid }}>{m ? fmt(m.revT) : "—"}</td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+
+                    {/* Actualizar el año desde Excel */}
+                    {hayDatos && (
+                      <div style={{ marginTop:24, paddingTop:16, borderTop:`1px solid ${H.border}` }}>
+                        <p style={{ fontSize:11, color:H.textMid, marginBottom:10 }}>Actualiza {histAnio} desde el Excel FastRevenue. Solo se sustituyen las fechas que trae el archivo; el resto del histórico se conserva.</p>
+                        {zonaCarga}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
               {/* Confirmación eliminar histórico */}
               {confirmEliminarHistorico && (
                 <div style={{ background:"rgba(211,47,47,0.08)", border:"1px solid rgba(211,47,47,0.25)", borderRadius:10, padding:"14px 16px", marginBottom:16 }}>
@@ -1274,7 +1416,7 @@ export function ImportarExcel({ onClose, session, onImportado, onProduccionDirec
                 <div>
                   {modoHistorico === "upload" && (
                     <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:12 }}>
-                      <button onClick={() => setModoHistorico("status")} style={{ padding:"5px 12px", borderRadius:6, border:`1px solid ${H.border}`, background:"none", color:H.textMid, fontSize:11, cursor:"pointer", fontFamily:"'Plus Jakarta Sans',sans-serif" }}>← Volver</button>
+                      <button onClick={() => setModoHistorico("status")} style={{ padding:"5px 12px", borderRadius:6, border:`1px solid ${H.border}`, background:"none", color:H.textMid, fontSize:11, cursor:"pointer", fontFamily:"'Plus Jakarta Sans',sans-serif" }}>Volver</button>
                       <span style={{ fontSize:12, fontWeight:600, color:H.text }}>Importar nuevos datos históricos</span>
                     </div>
                   )}
@@ -1304,7 +1446,7 @@ export function ImportarExcel({ onClose, session, onImportado, onProduccionDirec
                 <div style={{ marginTop: modoHistorico === "edit" ? 0 : 22, paddingTop: modoHistorico === "edit" ? 0 : 18, borderTop: modoHistorico === "edit" ? "none" : `1px solid ${H.border}` }}>
                   {modoHistorico === "edit" && (
                     <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:14 }}>
-                      <button onClick={() => setModoHistorico("status")} style={{ padding:"5px 12px", borderRadius:6, border:`1px solid ${H.border}`, background:"none", color:H.textMid, fontSize:11, cursor:"pointer", fontFamily:"'Plus Jakarta Sans',sans-serif" }}>← Volver</button>
+                      <button onClick={() => setModoHistorico("status")} style={{ padding:"5px 12px", borderRadius:6, border:`1px solid ${H.border}`, background:"none", color:H.textMid, fontSize:11, cursor:"pointer", fontFamily:"'Plus Jakarta Sans',sans-serif" }}>Volver</button>
                       <span style={{ fontSize:12, fontWeight:600, color:H.text }}>Editar datos importados</span>
                     </div>
                   )}
@@ -1358,7 +1500,7 @@ export function ImportarExcel({ onClose, session, onImportado, onProduccionDirec
               {soloProduccion && onVolverStaff && (
                 <button onClick={onVolverStaff}
                   style={{ background:"none", border:"none", color:H.accent, fontSize:12, fontWeight:600, cursor:"pointer", padding:0, marginBottom:14, display:"flex", alignItems:"center", gap:4 }}>
-                  ← Volver a Reservas
+                  Volver a Reservas
                 </button>
               )}
               <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:16, flexWrap:"wrap", gap:8 }}>

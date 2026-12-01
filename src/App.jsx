@@ -72,17 +72,21 @@ function MonthDetailView({ datos, mes, anio, onBack }) {
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 14, marginBottom: 24 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", border: `1px solid ${C.border}`, borderRadius: 12, background: C.bgCard, marginBottom: 24, overflow: "hidden" }}>
         {[
-          { label: t("th_ocup_media"), value: `${mediaOcc}%` },
-          { label: t("th_adr_medio"),  value: `€${mediaAdr}` },
-          { label: t("th_revpar_medio"), value: `€${mediaRevpar}` },
-          { label: t("th_rev_hab_total"), value: `€${Math.round(totalRevHab).toLocaleString("es-ES")}` },
-          { label: t("th_rev_total"),  value: `€${Math.round(totalRevTot).toLocaleString("es-ES")}` },
+          { label: t("th_ocup_media"), value: mediaOcc, unit: "%", pos: "after" },
+          { label: t("th_adr_medio"),  value: mediaAdr, unit: "€" },
+          { label: t("th_revpar_medio"), value: mediaRevpar, unit: "€" },
+          { label: t("th_rev_hab_total"), value: Math.round(totalRevHab).toLocaleString("es-ES"), unit: "€" },
+          { label: t("th_rev_total"),  value: Math.round(totalRevTot).toLocaleString("es-ES"), unit: "€", destacado: true },
         ].map((k, i) => (
-          <div key={i} style={{ background: C.bgCard, border: `1px solid ${C.border}`, borderRadius: 8, padding: "16px 18px", borderTop: `3px solid ${C.accent}` }}>
-            <p style={{ fontSize: 11, color: C.textLight, textTransform: "uppercase", letterSpacing: "1.5px" }}>{k.label}</p>
-            <p style={{ fontSize: 24, fontWeight: 700, fontFamily: "'Plus Jakarta Sans', sans-serif", color: C.text, marginTop: 6 }}>{k.value}</p>
+          <div key={i} style={{ flex: "1 1 150px", padding: "14px 20px", borderLeft: i > 0 ? `1px solid ${C.border}` : "none", marginLeft: i > 0 ? -1 : 0, background: k.destacado ? `${C.accent}0D` : "transparent" }}>
+            <p style={{ fontSize: 11.5, fontWeight: 500, color: C.textLight, marginBottom: 4 }}>{k.label}</p>
+            <p style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontVariantNumeric: "tabular-nums", color: k.destacado ? C.accent : C.text, lineHeight: 1.1, whiteSpace: "nowrap" }}>
+              {k.pos !== "after" && <span style={{ fontSize: 14, fontWeight: 600, color: k.destacado ? C.accent : C.textLight, marginRight: 2 }}>{k.unit}</span>}
+              <span style={{ fontSize: 22, fontWeight: 700, letterSpacing: -0.4 }}>{k.value}</span>
+              {k.pos === "after" && <span style={{ fontSize: 14, fontWeight: 600, color: C.textLight, marginLeft: 1 }}>{k.unit}</span>}
+            </p>
           </div>
         ))}
       </div>
@@ -698,7 +702,7 @@ function DesgloseMovimientoView({ datos, tipo, onBack }) {
   return (
     <div style={{ display:"flex", flexDirection:"column", gap:20 }}>
       <div style={{ position:"relative", display:"flex", alignItems:"center", minHeight:40 }}>
-        <button onClick={onBack} style={{ position:"absolute", left:0, background:C.bgCard, border:`1px solid ${C.border}`, borderRadius:8, padding:"8px 16px", cursor:"pointer", fontSize:13, color:C.textMid, fontFamily:"'Plus Jakarta Sans',sans-serif", display:"flex", alignItems:"center", gap:6 }}>← Volver</button>
+        <button onClick={onBack} style={{ position:"absolute", left:0, background:C.bgCard, border:`1px solid ${C.border}`, borderRadius:8, padding:"8px 16px", cursor:"pointer", fontSize:13, color:C.textMid, fontFamily:"'Plus Jakarta Sans',sans-serif", display:"flex", alignItems:"center", gap:6 }}>Volver</button>
         <div style={{ width:"100%", textAlign:"center" }}>
           <h2 style={{ fontFamily:"'Plus Jakarta Sans',sans-serif", fontSize:24, fontWeight:700, color:C.text, margin:0 }}>{TITULOS[tipo]}</h2>
           <p style={{ fontSize:12, color:C.textLight, margin:0, marginTop:2 }}>{hoyStr} · {total} reservas</p>
@@ -1204,7 +1208,7 @@ const [metricaSel, setMetricaSel] = useState(() => localStorage.getItem("fr_metr
                 <div className="hm-full-top" style={{ padding:"10px 20px", borderBottom:`1px solid ${C.border}`, display:"flex", alignItems:"center", gap:10, flexShrink:0, background:C.bgCard }}>
                   <button onClick={()=>setHmMesSel(null)}
                     style={{ padding:"5px 12px", borderRadius:7, border:`1px solid ${C.border}`, background:C.bg, color:C.textMid, fontSize:12, fontWeight:600, cursor:"pointer", fontFamily:"inherit", display:"flex", alignItems:"center", gap:5 }}>
-                    ← Volver
+                    Volver
                   </button>
                   <button onClick={()=>setHmMesSel(m=>m>0?m-1:11)} style={{ background:C.bg, border:`1px solid ${C.border}`, borderRadius:6, width:28, height:28, cursor:"pointer", fontSize:14, color:C.textMid, display:"flex", alignItems:"center", justifyContent:"center", padding:0 }}>‹</button>
                   <h3 style={{ fontSize:16, fontWeight:700, color:C.text, minWidth:140, textAlign:"center" }}>{MESES_H[hmMesSel]} {anio}</h3>
@@ -1373,28 +1377,39 @@ const [metricaSel, setMetricaSel] = useState(() => localStorage.getItem("fr_metr
                       const noches = Math.max(1,(fin-ini)/86400000);
                       const peso = g.estado==="confirmado" ? 1 : 0;
                       const rev = ((g.habitaciones||0)*(g.adr_grupo||0)*noches+(g.revenue_fnb||0)+(g.revenue_sala||0))*peso;
-                      const estadoBadge = { confirmado:"#059669", cotizado:"#D97706", perdido:C.red, cancelado:C.red }[g.estado]||C.textLight;
+                      const estadoBadge = { confirmado:"#059669", cotizado:"#D97706", cotizacion:"#D97706", perdido:C.red, cancelado:C.red }[g.estado]||C.textLight;
+                      const MESES_C = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
+                      const okIni = !isNaN(ini);
+                      const rango = !esEvento && g.fecha_fin && g.fecha_fin!==g.fecha_inicio && !isNaN(fin)
+                        ? `${ini.getDate()} ${MESES_C[ini.getMonth()]} → ${fin.getDate()} ${MESES_C[fin.getMonth()]}`
+                        : null;
+                      const meta = [
+                        rango,
+                        !esEvento && g.habitaciones>0 ? `${g.habitaciones} hab` : null,
+                        !esEvento && g.habitaciones>0 ? `${noches} noche${noches!==1?"s":""}` : null,
+                      ].filter(Boolean).join("  ·  ");
                       return (
                         <div key={g.id||i}
                           onClick={()=>{ if(g.id){ setHmMesSel(null); onNavigarGrupos&&onNavigarGrupos(esEvento?"eventos":"grupos",g.fecha_inicio,g.fecha_fin||g.fecha_inicio,g.id); } }}
-                          style={{ background:C.bgCard, borderRadius:9, padding:"10px 12px", marginBottom:8, borderLeft:`3px solid ${color}`, cursor:g.id?"pointer":"default", transition:"opacity 0.12s" }}
-                          onMouseEnter={e=>{ if(g.id) e.currentTarget.style.opacity="0.75"; }}
-                          onMouseLeave={e=>e.currentTarget.style.opacity="1"}>
-                          <div style={{ display:"flex", alignItems:"flex-start", gap:8 }}>
-                            <div style={{ flex:1, minWidth:0 }}>
-                              <p style={{ fontSize:12, fontWeight:700, color:C.text, marginBottom:2, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{g.nombre||"(sin nombre)"}</p>
-                              <div style={{ display:"flex", gap:6, flexWrap:"wrap", alignItems:"center" }}>
-                                <span style={{ fontSize:10, color:C.textLight }}>
-                                  {dmy(g.fecha_inicio)}
-                                  {!esEvento && g.fecha_fin && g.fecha_fin!==g.fecha_inicio && ` – ${dmy(g.fecha_fin)}`}
-                                </span>
-                                {!esEvento && g.habitaciones>0 && (
-                                  <span style={{ fontSize:10, color:C.textLight }}>{g.habitaciones} hab · {noches} noche{noches!==1?"s":""}</span>
-                                )}
-                                <span style={{ fontSize:9, fontWeight:700, color:estadoBadge, textTransform:"capitalize" }}>{g.estado||""}</span>
-                              </div>
-                            </div>
-                            {rev>0 && <span style={{ fontSize:12, fontWeight:700, color:C.text, flexShrink:0 }}>€{Math.round(rev).toLocaleString("es-ES")}</span>}
+                          style={{ display:"flex", alignItems:"center", gap:12, padding:"10px 8px", margin:"0 -8px", borderRadius:8, borderBottom:`1px solid ${C.border}`, cursor:g.id?"pointer":"default", transition:"background 0.12s" }}
+                          onMouseEnter={e=>{ if(g.id) e.currentTarget.style.background=C.bgCard; }}
+                          onMouseLeave={e=>e.currentTarget.style.background="transparent"}>
+                          <div style={{ width:40, flexShrink:0, textAlign:"center", borderRadius:8, padding:"5px 0", background:`${color}14`, color }}>
+                            <div style={{ fontSize:16, fontWeight:800, lineHeight:1 }}>{okIni ? ini.getDate() : "–"}</div>
+                            <div style={{ fontSize:9, fontWeight:700, textTransform:"uppercase", letterSpacing:"0.5px", marginTop:2 }}>{okIni ? MESES_C[ini.getMonth()] : ""}</div>
+                          </div>
+                          <div style={{ flex:1, minWidth:0 }}>
+                            <p style={{ fontSize:12.5, fontWeight:600, color:C.text, marginBottom:3, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{g.nombre||"(sin nombre)"}</p>
+                            {meta && <p style={{ fontSize:10.5, color:C.textLight, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{meta}</p>}
+                          </div>
+                          <div style={{ display:"flex", flexDirection:"column", alignItems:"flex-end", gap:4, flexShrink:0 }}>
+                            {rev>0 && <span style={{ fontSize:12.5, fontWeight:700, color:C.text, fontVariantNumeric:"tabular-nums" }}>€{Math.round(rev).toLocaleString("es-ES")}</span>}
+                            {g.estado && (
+                              <span style={{ display:"inline-flex", alignItems:"center", gap:4, fontSize:9.5, fontWeight:600, color:estadoBadge, background:`${estadoBadge}14`, borderRadius:20, padding:"2px 7px", textTransform:"capitalize" }}>
+                                <span style={{ width:5, height:5, borderRadius:"50%", background:estadoBadge }}/>
+                                {g.estado}
+                              </span>
+                            )}
                           </div>
                         </div>
                       );
@@ -1413,15 +1428,20 @@ const [metricaSel, setMetricaSel] = useState(() => localStorage.getItem("fr_metr
 
                         {soloGrupos.length>0 && (
                           <>
-                            <p style={{ fontSize:10, fontWeight:700, color:COL_GRUPO, textTransform:"uppercase", letterSpacing:"1px", marginBottom:8 }}>Grupos</p>
+                            <p style={{ display:"flex", alignItems:"center", gap:6, fontSize:11, fontWeight:600, color:C.textMid||C.textLight, marginBottom:2 }}>
+                              <span style={{ width:6, height:6, borderRadius:2, background:COL_GRUPO }}/>Grupos
+                              <span style={{ fontSize:10, color:C.textLight, fontWeight:500 }}>{soloGrupos.length}</span>
+                            </p>
                             {soloGrupos.map((g,i)=>renderCard(g,i,COL_GRUPO))}
                           </>
                         )}
 
                         {soloEventos.length>0 && (
                           <>
-                            {soloGrupos.length>0 && <div style={{ height:1, background:C.border, margin:"10px 0" }}/>}
-                            <p style={{ fontSize:10, fontWeight:700, color:COL_EVENTO, textTransform:"uppercase", letterSpacing:"1px", marginBottom:8 }}>Eventos</p>
+                            <p style={{ display:"flex", alignItems:"center", gap:6, fontSize:11, fontWeight:600, color:C.textMid||C.textLight, marginBottom:2, marginTop:soloGrupos.length>0?20:0 }}>
+                              <span style={{ width:6, height:6, borderRadius:2, background:COL_EVENTO }}/>Eventos
+                              <span style={{ fontSize:10, color:C.textLight, fontWeight:500 }}>{soloEventos.length}</span>
+                            </p>
                             {soloEventos.map((g,i)=>renderCard(g,i,COL_EVENTO))}
                           </>
                         )}
@@ -1431,7 +1451,8 @@ const [metricaSel, setMetricaSel] = useState(() => localStorage.getItem("fr_metr
                             {todasEntradas.length>0 && <div style={{ height:1, background:C.border, margin:"10px 0" }}/>}
                             <p style={{ fontSize:10, fontWeight:700, color:C.textLight, textTransform:"uppercase", letterSpacing:"1px", marginBottom:8 }}>Eventos manuales</p>
                             {evMes.map(ev=>(
-                              <div key={ev.idx} style={{ display:"flex", alignItems:"center", gap:8, marginBottom:6, background:C.bgCard, borderRadius:7, padding:"7px 10px", borderLeft:`3px solid ${COL_EVENTO}` }}>
+                              <div key={ev.idx} style={{ display:"flex", alignItems:"center", gap:8, padding:"9px 0", borderBottom:`1px solid ${C.border}` }}>
+                                <span style={{ width:6, height:6, borderRadius:"50%", background:COL_EVENTO, flexShrink:0 }}/>
                                 <span style={{ fontSize:12, fontWeight:600, color:C.text, flex:1, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{ev.title||"(sin título)"}</span>
                                 <span style={{ fontSize:10, color:C.textLight, flexShrink:0 }}>{dmy(ev.from)} – {dmy(ev.to)}</span>
                                 <button onClick={()=>borrarHmEvent(ev.idx)} style={{ background:"none", border:"none", cursor:"pointer", color:C.red, fontSize:13, padding:"0 2px", lineHeight:1, flexShrink:0 }}>×</button>
@@ -2756,7 +2777,7 @@ function PickupView({ datos, onGuardado, onReservaGuardada }) {
                 // ── Vista edición ──
                 if (editEntry) return (
                   <div>
-                    <button onClick={() => setEditEntry(null)} style={{ display:"flex", alignItems:"center", gap:5, background:"none", border:"none", cursor:"pointer", color:C.textMid, fontSize:12, marginBottom:14, padding:0, fontFamily:"inherit" }}>← Volver a resultados</button>
+                    <button onClick={() => setEditEntry(null)} style={{ display:"flex", alignItems:"center", gap:5, background:"none", border:"none", cursor:"pointer", color:C.textMid, fontSize:12, marginBottom:14, padding:0, fontFamily:"inherit" }}>Volver a resultados</button>
                     <p style={{ fontFamily:"'Plus Jakarta Sans',sans-serif", fontWeight:700, fontSize:16, color:C.text, marginBottom:14 }}>
                       Editar reserva{editEntry.numero_reserva ? ` #${editEntry.numero_reserva}` : ""}
                     </p>
@@ -3309,7 +3330,7 @@ function PickupView({ datos, onGuardado, onReservaGuardada }) {
                   {otaDetalle && (
                     <button onClick={() => { setOtaDetalle(false); localStorage.setItem('otaDetalle','false'); }}
                       style={{ display:"flex", alignItems:"center", gap:6, background:"none", border:`1px solid ${C.border}`, borderRadius:6, padding:"4px 12px", cursor:"pointer", fontSize:11, color:C.textMid, fontFamily:"'Plus Jakarta Sans',sans-serif" }}>
-                      ← Volver
+                      Volver
                     </button>
                   )}
                   {!otaDetalle && <div/>}
@@ -3468,7 +3489,7 @@ function PickupView({ datos, onGuardado, onReservaGuardada }) {
           {trimSel !== null && (
             <button onClick={() => setTrimSel(null)}
               style={{ display:"flex", alignItems:"center", gap:6, background:"none", border:`1px solid ${C.border}`, borderRadius:6, padding:"4px 12px", cursor:"pointer", fontSize:11, color:C.textMid, fontFamily:"'Plus Jakarta Sans',sans-serif" }}>
-              ← Volver
+              Volver
             </button>
           )}
         </div>
@@ -4727,7 +4748,7 @@ function GruposView({ datos, onRecargar, onVolverHeatmap, subVistaExt, onCambiar
         {fromHeatmap && (
           <button onClick={()=>{ setFromHeatmap(false); onVolverHeatmap&&onVolverHeatmap(); }}
             style={{ padding:"7px 14px", fontSize:12, fontWeight:600, cursor:"pointer", border:`1.5px solid ${C.border}`, borderRadius:8, background:C.bg, color:C.textMid, fontFamily:"'Plus Jakarta Sans',sans-serif", display:"flex", alignItems:"center", gap:5, marginRight:"auto" }}>
-            ← Heatmap
+            Heatmap
           </button>
         )}
       </div>
@@ -5517,7 +5538,7 @@ function AuthScreen() {
               {mode === "forgot" && (
                 <button onClick={() => { setMode("login"); setMensaje(""); setError(""); }}
                   style={{ background: "none", border: "none", color: "#6B7280", fontSize: 12, cursor: "pointer", fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-                  ← Volver a iniciar sesión
+                  Volver a iniciar sesión
                 </button>
               )}
             </div>
@@ -5539,7 +5560,7 @@ function AuthScreen() {
               </button>
               <button onClick={() => { setMode("login"); setError(""); }}
                 style={{ background: "none", border: "none", color: "#6B7280", fontSize: 12, cursor: "pointer", fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-                ← Volver a iniciar sesión
+                Volver a iniciar sesión
               </button>
             </div>
           ) : (
@@ -5601,7 +5622,7 @@ function AuthScreen() {
         </div>
 
         <p style={{ textAlign: "center", marginTop: 20, fontSize: 12, color: "rgba(255,255,255,0.85)" }}>
-          <a href="/" style={{ color: "rgba(255,255,255,0.85)", textDecoration: "none" }}>← Volver a fastrevenue.app</a>
+          <a href="/" style={{ color: "rgba(255,255,255,0.85)", textDecoration: "none" }}>Volver a fastrevenue.app</a>
         </p>
       </div>
     </div>
@@ -5788,7 +5809,7 @@ function SalasView({ datos, onRecargar, onVolver, onVerEventos, salaDetalle, set
         <div style={{ display:"flex", flexDirection:"column", gap:20 }}>
           <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center" }}>
             <div style={{ display:"flex", alignItems:"center", gap:12 }}>
-              <button onClick={()=>cambiarPlanningDia(null)} style={{ background:"none", border:`1px solid ${C.border}`, borderRadius:6, padding:"5px 10px", cursor:"pointer", fontSize:12, color:C.textMid }}>← Volver</button>
+              <button onClick={()=>cambiarPlanningDia(null)} style={{ background:"none", border:`1px solid ${C.border}`, borderRadius:6, padding:"5px 10px", cursor:"pointer", fontSize:12, color:C.textMid }}>Volver</button>
               <div>
                 <h2 style={{ fontFamily:"'Plus Jakarta Sans',sans-serif", fontSize:22, fontWeight:700, color:C.text, margin:0 }}>{salaDetalle}</h2>
                 <p style={{ fontSize:13, color:C.textMid, margin:0 }}>{DS_FULL[fechaObj.getDay()]}, {fechaObj.getDate()} {MESES_FULL[fechaObj.getMonth()]} {fechaObj.getFullYear()}</p>
@@ -5862,7 +5883,7 @@ function SalasView({ datos, onRecargar, onVolver, onVerEventos, salaDetalle, set
       <div style={{ display:"flex", flexDirection:"column", gap:20 }}>
         <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:12, flexWrap:"wrap" }}>
           <div style={{ display:"flex", alignItems:"center", gap:12 }}>
-            <button onClick={()=>setSalaDetalle(null)} style={{ background:"none", border:`1px solid ${C.border}`, borderRadius:6, padding:"5px 10px", cursor:"pointer", fontSize:12, color:C.textMid }}>← Volver</button>
+            <button onClick={()=>setSalaDetalle(null)} style={{ background:"none", border:`1px solid ${C.border}`, borderRadius:6, padding:"5px 10px", cursor:"pointer", fontSize:12, color:C.textMid }}>Volver</button>
             <div>
               <h2 style={{ fontFamily:"'Plus Jakarta Sans',sans-serif", fontSize:22, fontWeight:700, color:C.text, margin:0 }}>{salaDetalle}</h2>
               {meta.tipo && <span style={{ fontSize:11, color:C.textMid }}>{meta.tipo}{meta.capacidad ? ` · ${meta.capacidad} pax` : ""}</span>}
@@ -5967,7 +5988,7 @@ function SalasView({ datos, onRecargar, onVolver, onVerEventos, salaDetalle, set
       {/* Header */}
       <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:12, flexWrap:"wrap" }}>
         <div style={{ display:"flex", alignItems:"center", gap:12 }}>
-          {onVolver && <button onClick={onVolver} style={{ background:"none", border:`1px solid ${C.border}`, borderRadius:6, padding:"5px 10px", cursor:"pointer", fontSize:12, color:C.textMid }}>← Volver</button>}
+          {onVolver && <button onClick={onVolver} style={{ background:"none", border:`1px solid ${C.border}`, borderRadius:6, padding:"5px 10px", cursor:"pointer", fontSize:12, color:C.textMid }}>Volver</button>}
           <h2 style={{ fontFamily:"'Plus Jakarta Sans',sans-serif", fontSize:24, fontWeight:700, color:C.text, margin:0 }}>Salas</h2>
         </div>
         <button onClick={abrirNuevaSala} style={{ padding:"8px 16px", borderRadius:8, border:"none", background:C.text, color:"#fff", fontSize:13, fontWeight:700, cursor:"pointer", fontFamily:"'Plus Jakarta Sans',sans-serif" }}>
@@ -6749,7 +6770,11 @@ export default function App() {
     }
     if (!reciente) return;
     const guardadoEsPasado = anioSel < reciente.a || (anioSel === reciente.a && mesSel < reciente.m);
-    if (guardadoEsPasado) {
+    // Mes guardado posterior al último con datos (p. ej. quedó de una importación con fechas futuras
+    // que ya se eliminaron): sin producción el dashboard sale a 0, así que se vuelve al último mes real.
+    const guardadoSinDatos = (anioSel > reciente.a || (anioSel === reciente.a && mesSel > reciente.m))
+      && !produccion.some(d => d.fecha.startsWith(`${anioSel}-${String(mesSel + 1).padStart(2, "0")}`));
+    if (guardadoEsPasado || guardadoSinDatos) {
       setMesSel(reciente.m); setAnioSel(reciente.a);
       localStorage.setItem("rm_mes", reciente.m); localStorage.setItem("rm_anio", reciente.a);
     }
