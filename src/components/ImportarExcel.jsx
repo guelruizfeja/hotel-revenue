@@ -713,13 +713,7 @@ export function ImportarExcel({ onClose, session, onImportado, onProduccionDirec
       if (!soloProduccion) setProdForm(f => ({...f, hab_ocupadas:"", hab_disponibles: hotelHabDisponibles ? String(hotelHabDisponibles) : "", revenue_hab:"", revenue_fnb:"", revenue_salas:""}));
       setOkProd(true); setTimeout(() => setOkProd(false), 3000);
       if (onImportado) onImportado();
-      if (soloProduccion) {
-        if (onGuardadoProduccionStaff) onGuardadoProduccionStaff();
-      } else {
-        const d = new Date(prodForm.fecha + 'T00:00:00');
-        const nextDay = new Date(d); nextDay.setDate(d.getDate() + 1);
-        if (nextDay.getMonth() !== d.getMonth()) enviarInformeMensual(d.getFullYear(), d.getMonth() + 1);
-      }
+      if (soloProduccion && onGuardadoProduccionStaff) onGuardadoProduccionStaff();
     } catch(e) { setErrorProd(e.message); }
     setGuardandoProd(false);
   };
@@ -857,59 +851,6 @@ export function ImportarExcel({ onClose, session, onImportado, onProduccionDirec
     } catch { /* ignored */ }
   };
 
-  // ── Enviar informe mensual por email con PDF adjunto (fire & forget) ──
-  const enviarInformeMensual = async (anio, mes) => {
-    if (!session?.user?.email) return;
-    try {
-      const MESES_FULL = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
-      const mesStr = String(mes).padStart(2, '0');
-      const inicioFetch = new Date(anio - 1, mes - 1, 1).toISOString().slice(0, 10);
-      const [{ data: produccion }, { data: presupuesto }, { data: ppto }] = await Promise.all([
-        supabase.from("produccion_diaria")
-          .select("fecha,hab_ocupadas,hab_disponibles,revenue_hab,revenue_fnb,revenue_total")
-          .eq("hotel_id", session.user.id)
-          .gte("fecha", inicioFetch),
-        supabase.from("presupuesto")
-          .select("mes,anio,occ_ppto,adr_ppto,revpar_ppto,rev_total_ppto")
-          .eq("hotel_id", session.user.id),
-        supabase.from("presupuesto")
-          .select("rev_total_ppto")
-          .eq("hotel_id", session.user.id).eq("anio", anio).eq("mes", mes).maybeSingle(),
-      ]);
-      const rowsMes = (produccion || []).filter(r => r.fecha.startsWith(`${anio}-${mesStr}`));
-      if (!rowsMes.length) return;
-      let totalHabOcup = 0, totalHabDis = 0, totalRevHab = 0, totalRevTotal = 0;
-      for (const r of rowsMes) {
-        totalHabOcup  += r.hab_ocupadas    || 0;
-        totalHabDis   += r.hab_disponibles || 0;
-        totalRevHab   += r.revenue_hab     || 0;
-        totalRevTotal += r.revenue_total   || 0;
-      }
-      const occ    = totalHabDis > 0 ? totalHabOcup / totalHabDis * 100 : null;
-      const adr    = totalHabOcup > 0 ? totalRevHab / totalHabOcup : null;
-      const revpar = totalHabDis > 0 ? totalRevHab / totalHabDis : null;
-      const datos  = { produccion: produccion || [], presupuesto: presupuesto || [] };
-      const pdfBase64 = await generarReportePDF(datos, mes - 1, anio, hotelNombreProp || 'Mi Hotel', true);
-      await fetch('/api/monthly-report', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
-        body: JSON.stringify({
-          email: session.user.email,
-          hotelNombre: hotelNombreProp || null,
-          kpis: {
-            mes, anio,
-            mesNombre: MESES_FULL[mes - 1],
-            occ, adr, revpar,
-            revenue_total: Math.round(totalRevTotal),
-            presupuesto: ppto?.rev_total_ppto ?? null,
-          },
-          pdfBase64,
-          pdfNombre: `Informe_${MESES_FULL[mes - 1]}_${anio}.pdf`,
-        }),
-      });
-    } catch { /* ignored */ }
-  };
-
   // ── Buscar y editar día histórico ──
   const buscarDia = async () => {
     if (!fechaBusqueda) return;
@@ -948,9 +889,6 @@ export function ImportarExcel({ onClose, session, onImportado, onProduccionDirec
       setOkEdit(true);
       if (onProduccionDirecta) onProduccionDirecta({ hotel_id: session.user.id, fecha: fechaBusqueda, hab_ocupadas, hab_disponibles, revenue_hab, revenue_fnb, revenue_total, adr, revpar, trevpar });
       if (onImportado) onImportado();
-      const d = new Date(fechaBusqueda + 'T00:00:00');
-      const nextDay = new Date(d); nextDay.setDate(d.getDate() + 1);
-      if (nextDay.getMonth() !== d.getMonth()) enviarInformeMensual(d.getFullYear(), d.getMonth() + 1);
     }
     setGuardandoEdit(false);
   };
