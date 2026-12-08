@@ -3016,9 +3016,9 @@ function PickupView({ datos, onGuardado, onReservaGuardada }) {
                       );
                     }}
                   />
-                  <Bar dataKey="valor" radius={[4,4,0,0]} maxBarSize={56} shape={(p) => <SimpleBar {...p}/>}
-                    onClick={(data) => { if (data?.isOtaGroup) { setOtaDetalle(true); localStorage.setItem('otaDetalle','true'); } }}
-                    cursor="pointer">
+                  <Bar dataKey="valor" radius={[4,4,0,0]} maxBarSize={56}
+                    shape={(p) => <g style={{ cursor: p.payload?.isOtaGroup ? "pointer" : "default" }}><SimpleBar {...p}/></g>}
+                    onClick={(data) => { if (data?.isOtaGroup) { setOtaDetalle(true); localStorage.setItem('otaDetalle','true'); } }}>
                     {chartData.map((d,i) => (
                       <Cell key={i} fill={`url(#vg_${i})`} cursor={d.isOtaGroup ? "pointer" : "default"}/>
                     ))}
@@ -7171,9 +7171,9 @@ export default function App() {
                             setMostrarSelectorInforme(false);
                           }
                         }}
-                        style={{ width:"100%", padding:"9px 18px", background: op.key==="informe"&&mostrarSelectorInforme ? `${barColor}0F` : "transparent", border:"none", borderLeft: op.key==="informe"&&mostrarSelectorInforme ? `3px solid ${barColor}` : "3px solid transparent", cursor:"pointer", fontSize:13, fontWeight:500, color:"#1A1A1A", textAlign:"left", transition:"all 0.12s", display:"flex", alignItems:"center", justifyContent:"space-between" }}
-                        onMouseEnter={e=>{ e.currentTarget.style.background=`${barColor}0F`; e.currentTarget.style.borderLeftColor=barColor; }}
-                        onMouseLeave={e=>{ e.currentTarget.style.background = op.key==="informe"&&mostrarSelectorInforme ? `${barColor}0F` : "transparent"; e.currentTarget.style.borderLeftColor = op.key==="informe"&&mostrarSelectorInforme ? barColor : "transparent"; }}>
+                        style={{ width:"100%", padding:"9px 18px", background: op.key==="informe"&&mostrarSelectorInforme ? `${barColor}0F` : "transparent", border:"none", cursor:"pointer", fontSize:13, fontWeight:500, color:"#1A1A1A", textAlign:"left", transition:"all 0.12s", display:"flex", alignItems:"center", justifyContent:"space-between" }}
+                        onMouseEnter={e=>{ e.currentTarget.style.background=`${barColor}0F`; }}
+                        onMouseLeave={e=>{ e.currentTarget.style.background = op.key==="informe"&&mostrarSelectorInforme ? `${barColor}0F` : "transparent"; }}>
                         <span>{op.key === "informe" && generandoPDF ? t("generando") : op.key === "preview_diario" && previsualizandoDiario ? "Generando..." : op.label}</span>
                         {op.key === "informe" && <span style={{ fontSize:10, color:"#999", transform: mostrarSelectorInforme ? "rotate(180deg)" : "none", transition:"transform 0.15s" }}>▾</span>}
                       </button>
